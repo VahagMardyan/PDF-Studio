@@ -4,7 +4,7 @@ An offline viewer and editor for **PDFs, e-books, Office documents, data files a
 
 Everything happens on your device: files are never uploaded, and no internet connection is needed.
 
-Current version: **1.5**
+Current version: **1.7**
 
 ## Features
 
@@ -12,7 +12,8 @@ Current version: **1.5**
 - **Read:** smooth scrolling, zoom (buttons, Ctrl+wheel, pinch), fit to width, selectable text, search, page thumbnails, password-protected files
 - **Annotate:** add text, freehand drawing, highlights, white-out (cover printed text, then type over it), drawn signatures. Move, recolor and delete them, with full undo/redo.
 - **Pages:** reorder (drag or ▲▼), rotate, delete, insert blank pages, merge other PDFs
-- **Contents & links:** the *Contents* tab lists the PDF's table of contents, links on pages are clickable, and **↩ Back** returns to where you were
+- **Contents & links:** the *Contents* tab lists the PDF's table of contents, links on pages are clickable, and **↩ Back** returns to where you were. For PDFs without bookmarks (common from Word/LibreOffice), the list is built from the printed contents page's links, or else detected from headings by text size.
+- **Distraction-free reading** on phones and tablets: the toolbar slides away while you scroll down; tap the top edge (or press Back) to bring it back
 - **Saving** writes real text and vector drawings into the PDF, so edits show in any PDF reader. The table of contents and internal links are kept, even after pages are reordered or deleted.
 
 ### E-books
@@ -26,7 +27,7 @@ Current version: **1.5**
 | Text & code: txt, py, js, ts, cpp, java, cs, go, rs, php, sql, sh, css, xml, yaml, ini, log… (any text file) | Code editor with line numbers, syntax colors, search, undo. **Editable.** |
 | CSV / TSV | Table with editable cells, or raw text. **Editable.** |
 | JSON | Collapsible tree, or text with a *Format* button. **Editable.** |
-| HTML, Markdown | Rendered preview (HTML scripts are blocked) or source. **Editable.** |
+| HTML, Markdown | Rendered preview (HTML scripts are blocked) or source. **Editable.** Markdown has a *Contents* button listing the `#`, `##` and `###` headings, and `[links](#heading)` jump within the document. |
 | Word `.docx` | Headings, lists, tables, images (read-only) |
 | Excel `.xlsx` | All sheets, with dates, percentages and merged cells (read-only) |
 | PowerPoint `.pptx` | Slides with text, pictures and tables (read-only) |
@@ -136,6 +137,8 @@ All bundled in `vendor/`, so no network is needed:
 
 ## Version history
 
+- **1.7:** Markdown contents (headings list) and working `#heading` links; toolbar stays visible while you edit
+- **1.6:** auto-hiding toolbar while reading; contents for PDFs without bookmarks
 - **1.5:** e-books (EPUB, FB2, Kindle, CBZ) with contents and remembered position
 - **1.4:** Convert to PDF
 - **1.3:** Word, Excel, PowerPoint, CSV, JSON, HTML, Markdown, code and text files; Armenian/Russian support (fonts, old encodings)

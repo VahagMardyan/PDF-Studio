@@ -252,6 +252,7 @@ export function createDocs({ toast, onDirtyChange, onConvert }) {
     body.textContent = '';
     D.view = v;
     D.extraBar = null;
+    $('docView').querySelector('.book-toc')?.remove();
     try {
       if (v === 'Text' || v === 'Source') await renderEditor();
       else if (v === 'Table') renderCsvTable();
@@ -283,6 +284,17 @@ export function createDocs({ toast, onDirtyChange, onConvert }) {
     D.cm = new CM.EditorView({ state: CM.EditorState.create({ doc: D.text, extensions }), parent: host });
     D.cmApi = CM;
     D.cmWrap = wrapC;
+    if (D.kind === 'md') {
+      // headings are read when the button is pressed, so the list follows your edits
+      D.extraBar = h('button', { class: 'small', text: 'Contents', title: 'Headings in this document', onclick: () => {
+        const items = markdownHeadings(D.cm.state.doc).map((hd) => ({ label: hd.label, level: hd.level, children: [], go: () => {
+          const pos = D.cm.state.doc.line(hd.line).from;
+          D.cm.dispatch({ selection: { anchor: pos }, effects: CM.EditorView.scrollIntoView(pos, { y: 'start', yMargin: 8 }) });
+        } }));
+        if (!items.length) { toast('No #, ## or ### headings in this document'); return; }
+        toggleToc(items, null);
+      } });
+    }
   }
   function toggleWrap() {
     D.wrap = !D.wrap;
@@ -328,7 +340,7 @@ export function createDocs({ toast, onDirtyChange, onConvert }) {
         for (let c = 0; c < cols; c++) {
           const td = h('td', { 'data-r': r, 'data-c': c });
           td.textContent = rows[r][c] ?? '';
-          td.contentEditable = 'plaintext-only';
+          try { td.contentEditable = 'plaintext-only'; } catch { td.contentEditable = 'true'; } // older Firefox
           tr.append(td);
         }
         frag.append(tr);
@@ -404,17 +416,56 @@ export function createDocs({ toast, onDirtyChange, onConvert }) {
   }
   async function renderMarkdown() {
     const [purify] = await Promise.all([loadPurify(), loadScript('vendor/marked.min.js')]);
-    const html = window.marked.parse(getText(), { gfm: true, breaks: false });
+    const html = window.marked.parse(stripFrontMatter(getText()), { gfm: true, breaks: false });
     const div = h('article', { class: 'md-body doc-page' });
     div.innerHTML = purify.sanitize(html);
+    // heading ids like GitHub's ("## Installation" → #installation), so [links](#installation) work
+    const used = new Map();
+    const toc = [];
+    for (const hd of div.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+      const base = slugify(hd.textContent) || 'section';
+      const n = used.get(base) || 0;
+      used.set(base, n + 1);
+      hd.id = n ? `${base}-${n}` : base;
+      const level = +hd.tagName[1];
+      if (level <= 3) toc.push({ label: hd.textContent.trim().replace(/\s+/g, ' '), href: '#' + hd.id, level, children: [] });
+    }
     externalLinks(div);
+    div.addEventListener('click', (e) => {
+      const a = e.target.closest('a[href^="#"]');
+      if (!a) return;
+      e.preventDefault();
+      jumpToAnchor(div, a.getAttribute('href').slice(1));
+    });
+    if (toc.length) D.extraBar = h('button', { class: 'small', text: 'Contents', title: 'Headings in this document', onclick: () => toggleToc(toc, div) });
     body.append(div);
+  }
+  // "#Installation", "#installation", "#my%20heading" or an <a name>: find it and scroll there
+  function jumpToAnchor(root, frag) {
+    let name = frag;
+    try { name = decodeURIComponent(frag); } catch { /* keep as is */ }
+    const tries = [name, slugify(name), name.toLowerCase()];
+    let target = null;
+    for (const t of tries) {
+      if (!t) continue;
+      target = root.querySelector('#' + CSS.escape(t)) || root.querySelector(`[name="${CSS.escape(t)}"]`);
+      if (target) break;
+    }
+    if (target) target.scrollIntoView({ block: 'start' });
+    else toast(`There's no "${name}" heading in this document`);
   }
   function externalLinks(root) {
     root.querySelectorAll('a[href]').forEach((a) => {
-      if (a.getAttribute('href').startsWith('#')) return;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
+      const href = a.getAttribute('href');
+      if (href.startsWith('#')) return;
+      if (/^(https?|mailto|tel):/i.test(href)) {
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        return;
+      }
+      // a link to another file (e.g. docs/setup.md): it can't be followed from here, and on Android
+      // it would replace the app with an empty page
+      a.addEventListener('click', (e) => { e.preventDefault(); toast(`"${href}" is another file. Open it with Open.`, 5000); });
     });
   }
 
@@ -528,11 +579,14 @@ export function createDocs({ toast, onDirtyChange, onConvert }) {
         const li = h('li');
         const btn = h('button', { text: it.label, class: it.level ? 'lvl' + it.level : '' });
         btn.onclick = () => {
-          const target = it.href && art.querySelector('#' + CSS.escape(it.href.slice(1)));
-          if (target) target.scrollIntoView({ block: 'start' });
+          if (it.go) it.go();
+          else {
+            const target = it.href && art?.querySelector('#' + CSS.escape(it.href.slice(1)));
+            if (target) target.scrollIntoView({ block: 'start' });
+          }
           if (matchMedia('(max-width: 700px)').matches) panel.remove();
         };
-        if (!it.href) btn.disabled = true;
+        if (!it.href && !it.go) btn.disabled = true;
         li.append(btn);
         if (it.children?.length) li.append(build(it.children));
         ul.append(li);
@@ -744,7 +798,7 @@ export function createDocs({ toast, onDirtyChange, onConvert }) {
     } else if (D.kind === 'md') {
       const [purify] = await Promise.all([loadPurify(), loadScript('vendor/marked.min.js')]);
       const art = h('article', { class: 'doc-page' });
-      art.innerHTML = purify.sanitize(window.marked.parse(text, { gfm: true }));
+      art.innerHTML = purify.sanitize(window.marked.parse(stripFrontMatter(text), { gfm: true }));
       box.append(art);
     } else if (D.kind === 'html') {
       const purify = await loadPurify();
@@ -818,6 +872,47 @@ export function createDocs({ toast, onDirtyChange, onConvert }) {
     redo() { if (D.cm) D.cmApi.redo(D.cm); },
     get hasEditor() { return !!D.cm; },
   };
+}
+
+// ---------------------------------------------------------------- Markdown helpers
+// a "---" block of settings at the very top (front matter) isn't part of the text
+function stripFrontMatter(text) {
+  const m = /^---[ \t]*\r?\n[\s\S]*?\r?\n(---|\.\.\.)[ \t]*(\r?\n|$)/.exec(text);
+  return m ? text.slice(m[0].length) : text;
+}
+// GitHub's heading ids: lower case, punctuation removed, each space becomes "-" (letters of any language kept)
+function slugify(text) {
+  return text.trim().toLowerCase().replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '').replace(/\s/g, '-');
+}
+// #, ## and ### headings (and the underlined === / --- style) in Markdown source, skipping code blocks
+function markdownHeadings(doc) {
+  const out = [];
+  let fence = null;
+  const plain = (t) => t.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~]/g, '').trim();
+  let i = 1;
+  if (doc.lines > 1 && doc.line(1).text.trim() === '---') { // skip YAML front matter
+    for (let k = 2; k <= doc.lines; k++) if (/^(---|\.\.\.)\s*$/.test(doc.line(k).text)) { i = k + 1; break; }
+  }
+  for (; i <= doc.lines; i++) {
+    const line = doc.line(i).text;
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (f) {
+      if (!fence) fence = f[1][0];
+      else if (f[1][0] === fence) fence = null;
+      continue;
+    }
+    if (fence) continue;
+    const atx = /^ {0,3}(#{1,3})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+    if (atx) { out.push({ label: plain(atx[2]), level: atx[1].length, line: i }); continue; }
+    const setext = /^ {0,3}(=+|-+)[ \t]*$/.exec(line);
+    if (setext && i > 1) {
+      const prev = doc.line(i - 1).text;
+      if (prev.trim() && !/^ {0,3}([-*+]|\d+[.)]|#|>)/.test(prev) && !(out.length && out[out.length - 1].line === i - 1)) {
+        out.push({ label: plain(prev), level: setext[1][0] === '=' ? 1 : 2, line: i - 1 });
+      }
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- CSV helpers

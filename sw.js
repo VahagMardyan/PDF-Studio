@@ -1,5 +1,5 @@
 // Offline cache + Android share target handler.
-const CACHE = 'pdf-studio-v7';
+const CACHE = 'pdf-studio-v9';
 const ASSETS = [
   './', 'index.html', 'style.css', 'app.js', 'docs.js', 'manifest.webmanifest',
   'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/pdf-lib.min.js',

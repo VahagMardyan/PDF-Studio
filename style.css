@@ -273,3 +273,15 @@ table.sheet { border-collapse: separate; border-spacing: 0; background: #fff; fo
   #docBar > .doc-kind:nth-child(2) { display: none; }
   .doc-name { max-width: 45vw; flex: 0 1 auto; min-width: 3em; }
 }
+
+/* auto-hiding toolbar while reading (touch screens) */
+#toolbar { transition: margin-top .2s ease; position: relative; z-index: 30; }
+body.chrome-hidden #toolbar { margin-top: calc(-1 * var(--tb-h, 52px)); }
+body.chrome-hidden #docBar { display: none; }
+#revealZone { position: fixed; top: 0; left: 0; right: 0; height: max(36px, calc(env(safe-area-inset-top) + 24px)); z-index: 60; display: none; }
+body.chrome-hidden #revealZone { display: block; }
+@media (prefers-reduced-motion: reduce) { #toolbar { transition: none; } }
+/* contents found without bookmarks */
+.toc-note { color: #666; font-size: 12px; padding: 6px 8px 4px; margin: 0; }
+.toc-item.lvl2 { padding-left: 18px; font-size: 12.5px; }
+.toc-item.lvl3 { padding-left: 30px; font-size: 12px; color: #444; }

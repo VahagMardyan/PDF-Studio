@@ -425,13 +425,30 @@ async function buildContents() {
     if (outline?.length) groups.push({ si, outline });
   }
   $('tabContents').classList.toggle('has-toc', groups.length > 0);
+  contentsDetect = null;
   if (!groups.length) {
     const p = document.createElement('p');
     p.className = 'toc-empty';
-    p.textContent = S.sources.length ? 'This PDF has no table of contents.' : 'Open a PDF to see its contents.';
+    if (!S.sources.length) { p.textContent = 'Open a PDF to see its contents.'; box.append(p); return; }
+    // no bookmarks: look for a contents page with links, or headings, the first time the tab is opened
+    p.textContent = 'This PDF has no bookmarks. Looking for its contents…';
     box.append(p);
+    const gen = ++contentsGen;
+    contentsDetect = () => detectContents(gen);
+    if (!$('tocPane').hidden) runContentsDetect();
     return;
   }
+  renderOutline(box, groups);
+}
+
+let contentsGen = 0;
+let contentsDetect = null;
+function runContentsDetect() {
+  const run = contentsDetect;
+  contentsDetect = null;
+  run?.();
+}
+function renderOutline(box, groups) {
   const build = (items, si, depth) => {
     const ul = document.createElement('ul');
     for (const it of items) {
@@ -441,7 +458,7 @@ async function buildContents() {
       const tog = document.createElement('button');
       tog.className = 'toc-toggle';
       const btn = document.createElement('button');
-      btn.className = 'toc-item';
+      btn.className = 'toc-item' + (it.level ? ' lvl' + it.level : '');
       btn.textContent = it.title || '(untitled)';
       if (it.bold) btn.style.fontWeight = '600';
       if (it.italic) btn.style.fontStyle = 'italic';
@@ -476,12 +493,138 @@ async function buildContents() {
     box.append(build(g.outline, g.si, 0));
   }
 }
+// Contents for PDFs without bookmarks: 1) the links on a printed contents page, 2) headings found by text size.
+async function detectContents(gen) {
+  const box = $('toc');
+  const stale = () => gen !== contentsGen;
+  const groups = [];
+  let how = '';
+  for (let si = 0; si < S.sources.length; si++) {
+    if (S.sources[si].name === 'blank') continue;
+    let items = await contentsFromLinks(si, stale);
+    if (stale()) return;
+    if (items.length >= 3) how ||= 'links';
+    else {
+      items = await contentsFromHeadings(si, stale);
+      if (stale()) return;
+      if (items.length >= 2) how = 'headings';
+    }
+    if (items.length >= 2) groups.push({ si, outline: items });
+  }
+  box.textContent = '';
+  const note = document.createElement('p');
+  note.className = 'toc-note';
+  if (!groups.length) {
+    note.textContent = 'This PDF has no table of contents: no bookmarks, no contents page with links, and no headings that stand out.';
+    box.append(note);
+    return;
+  }
+  note.textContent = how === 'headings'
+    ? 'Detected from the headings (this PDF has no bookmarks), so it may be incomplete.'
+    : 'Taken from the contents page (this PDF has no bookmarks).';
+  box.append(note);
+  $('tabContents').classList.add('has-toc');
+  renderOutline(box, groups);
+}
+// text of a page that lies inside a rectangle (PDF coordinates)
+function textInRect(items, [x1, y1, x2, y2]) {
+  const l = Math.min(x1, x2) - 2, r = Math.max(x1, x2) + 2, b = Math.min(y1, y2) - 3, t = Math.max(y1, y2) + 3;
+  return items
+    .filter((it) => it.str.trim() && it.transform[4] >= l && it.transform[4] <= r && it.transform[5] >= b && it.transform[5] <= t)
+    .sort((p, q) => q.transform[5] - p.transform[5] || p.transform[4] - q.transform[4])
+    .map((it) => it.str).join(' ').replace(/\s+/g, ' ');
+}
+const cleanLabel = (s) => s.replace(/\s+/g, ' ').replace(/[\s.·…_-]{3,}\s*[\dIVXLCivxlc]*\s*$/, '').replace(/\s+\d{1,4}\s*$/, '').trim();
+async function contentsFromLinks(si, stale) {
+  // a contents page is a page with several links to other pages; it may span pages, at the start or the end
+  const src = S.sources[si];
+  const n = src.pages.length;
+  const toScan = [...new Set([...Array(Math.min(n, 40)).keys(), ...Array.from({ length: Math.min(n, 10) }, (_, k) => n - 1 - k)])].sort((p, q) => p - q);
+  const perPage = new Map();
+  for (const i of toScan) {
+    if (stale()) return [];
+    let annots;
+    try { annots = await src.pages[i].getAnnotations({ intent: 'display' }); } catch { continue; }
+    const links = annots.filter((a) => a.subtype === 'Link' && a.dest);
+    if (links.length < 3) continue;
+    const tc = await src.pages[i].getTextContent();
+    const entries = [];
+    for (const a of links) {
+      const label = cleanLabel(textInRect(tc.items, a.rect));
+      if (label.length < 2 || /^\d+$/.test(label)) continue;
+      if (entries.length && entries[entries.length - 1].title === label) continue;
+      entries.push({ title: label, dest: a.dest, items: [] });
+    }
+    if (entries.length >= 3) perPage.set(i, entries);
+  }
+  // the first run of consecutive pages that look like a contents page
+  const pages = [...perPage.keys()];
+  if (!pages.length) return [];
+  const run = [pages[0]];
+  for (const p of pages.slice(1)) { if (p === run[run.length - 1] + 1) run.push(p); else break; }
+  return run.flatMap((p) => perPage.get(p));
+}
+async function contentsFromHeadings(si, stale) {
+  const src = S.sources[si];
+  const n = Math.min(src.pages.length, 400);
+  const charsBySize = new Map();
+  const lines = [];
+  for (let i = 0; i < n; i++) {
+    if (stale()) return [];
+    if (i % 20 === 0) { const p = $('toc').querySelector('.toc-empty'); if (p) p.textContent = `Looking for headings… (page ${i + 1} of ${n})`; }
+    const tc = await src.pages[i].getTextContent();
+    const byLine = new Map();
+    for (const it of tc.items) {
+      const t = it.str;
+      if (!t.trim()) continue;
+      const size = Math.round(Math.hypot(it.transform[2], it.transform[3]) * 2) / 2;
+      charsBySize.set(size, (charsBySize.get(size) || 0) + t.length);
+      const key = Math.round(it.transform[5]);
+      const line = byLine.get(key) || { page: i, y: it.transform[5], x: it.transform[4], size: 0, parts: [] };
+      line.size = Math.max(line.size, size);
+      line.x = Math.min(line.x, it.transform[4]);
+      line.parts.push([it.transform[4], t, it.width || 0, size]);
+      byLine.set(key, line);
+    }
+    for (const line of byLine.values()) {
+      // some PDFs store words without space characters: add a space where there's a visible gap
+      line.parts.sort((p, q) => p[0] - q[0]);
+      line.text = line.parts.map((p, k) => {
+        const prev = line.parts[k - 1];
+        const gap = prev ? p[0] - (prev[0] + prev[2]) : 0;
+        return (prev && gap > p[3] * 0.15 && !/\s$/.test(prev[1]) && !/^\s/.test(p[1]) ? ' ' : '') + p[1];
+      }).join('').replace(/\s+/g, ' ').trim();
+      lines.push(line);
+    }
+  }
+  if (!charsBySize.size) return [];
+  const body = [...charsBySize.entries()].sort((p, q) => q[1] - p[1])[0][0];
+  let cands = lines.filter((l) => l.size >= body * 1.2 && l.text.length >= 2 && l.text.length <= 100 && !/^[\d\s.,:;–—-]+$/.test(l.text));
+  // drop running headers/footers: the same text on many pages
+  const count = new Map();
+  for (const l of cands) count.set(l.text, (count.get(l.text) || 0) + 1);
+  cands = cands.filter((l) => count.get(l.text) <= 2);
+  // headings that wrap onto two lines: join consecutive lines of the same size
+  const merged = [];
+  for (const l of cands) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.page === l.page && prev.size === l.size && prev.y - l.y > 0 && prev.y - l.y < l.size * 1.6) { prev.text += ' ' + l.text; prev.y2 = l.y; continue; }
+    merged.push({ ...l });
+  }
+  if (merged.length < 2 || merged.length > 600) return [];
+  const sizes = [...new Set(merged.map((l) => l.size))].sort((p, q) => q - p).slice(0, 3);
+  return merged
+    .filter((l) => sizes.includes(l.size))
+    .map((l) => ({ title: l.text, dest: [l.page, { name: 'XYZ' }, null, l.y + l.size], items: [], level: sizes.indexOf(l.size) + 1 }));
+}
+
 function showSidebarTab(name) {
   const pages = name === 'pages';
   $('tabPages').classList.toggle('active', pages);
   $('tabContents').classList.toggle('active', !pages);
   $('pagesPane').hidden = !pages;
   $('tocPane').hidden = pages;
+  if (!pages) runContentsDetect();
 }
 
 function releasePage(id) {
@@ -1333,6 +1476,46 @@ function updateButtons() {
   $('btnDelete').disabled = !S.selected;
 }
 
+// Reading on a touch screen: the toolbar slides away while you scroll down; tap the top edge to bring it back.
+let chromeHidden = false;
+function showChrome() {
+  if (!chromeHidden) return false;
+  chromeHidden = false;
+  document.body.classList.remove('chrome-hidden');
+  return true;
+}
+function hideChrome() {
+  if (chromeHidden) return;
+  const mobileSidebar = matchMedia('(max-width: 700px)').matches && !$('sidebar').classList.contains('hidden');
+  // not while editing: a tool is active, or the cursor is in a text field / the code editor / a table cell
+  const typing = document.activeElement?.closest?.('input, textarea, select, [contenteditable], .cm-editor');
+  if (S.tool !== 'select' || activeEditor || $('sigDialog').open || typing || mobileSidebar) return;
+  document.body.style.setProperty('--tb-h', $('toolbar').offsetHeight + 'px');
+  chromeHidden = true;
+  document.body.classList.add('chrome-hidden');
+}
+function setupAutoHide() {
+  if (!matchMedia('(pointer: coarse)').matches) return;
+  const zone = document.createElement('div');
+  zone.id = 'revealZone';
+  zone.setAttribute('aria-label', 'Show toolbar');
+  zone.addEventListener('click', showChrome);
+  zone.addEventListener('touchstart', (e) => { e.preventDefault(); showChrome(); }, { passive: false });
+  document.body.append(zone);
+  const last = new WeakMap();
+  let down = 0;
+  document.addEventListener('scroll', (e) => {
+    const el = e.target;
+    if (!(el instanceof Element) || !el.matches('#viewer, #docBody, .cm-scroller')) return;
+    const top = el.scrollTop, prev = last.has(el) ? last.get(el) : top;
+    last.set(el, top);
+    if (top < 8) { down = 0; showChrome(); return; }
+    down = top > prev ? down + (top - prev) : 0;
+    if (down > 60) hideChrome();
+  }, true);
+  $('search').addEventListener('focus', showChrome);
+}
+
 function setup() {
   document.body.dataset.tool = 'select';
   document.body.dataset.mode = 'pdf';
@@ -1342,6 +1525,7 @@ function setup() {
   setupSignaturePad();
   setupThumbEvents();
   setupPinch();
+  setupAutoHide();
   if (Native || navigator.canShare?.({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] })) $('btnShare').hidden = false;
   if (matchMedia('(max-width: 700px)').matches) $('sidebar').classList.add('hidden');
 
@@ -1474,6 +1658,7 @@ function setup() {
     };
     // Android back button: close whatever is open first; returns true if handled
     window.__nativeBack = () => {
+      if (showChrome()) return true;
       if (mode === 'doc') return docs.dirty ? !confirm('You have unsaved changes. Exit anyway?') : false;
       if ($('sigDialog').open) { $('sigDialog').close(); return true; }
       if (goBack()) return true;
