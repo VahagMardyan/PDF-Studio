@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1f2430">
+<meta name="description" content="Read and edit PDF files offline: annotate, sign, fill in text, and rearrange, rotate, delete or merge pages. Also opens Word, Excel, PowerPoint, CSV, JSON, HTML, Markdown, code and text files.">
+<title>PDF Studio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="toolbar">
+  <div class="group">
+    <button id="btnSidebar" class="pdf-only" title="Pages panel" aria-label="Toggle pages panel">☰</button>
+    <button id="btnOpen" title="Open PDF (Ctrl+O)">Open</button>
+  </div>
+  <div class="group pdf-only">
+    <input id="pageNum" type="number" min="1" value="1" aria-label="Page number"><span id="pageCount">/ 0</span>
+  </div>
+  <div class="group">
+    <input id="search" type="search" placeholder="Find…" aria-label="Find text">
+  </div>
+  <div class="group">
+    <button id="btnZoomOut" title="Zoom out (Ctrl+-)">−</button>
+    <button id="btnZoomLabel" title="Fit width">100%</button>
+    <button id="btnZoomIn" title="Zoom in (Ctrl++)">+</button>
+  </div>
+  <div class="group">
+    <button id="btnShare" title="Share PDF" hidden disabled>Share</button>
+    <button id="btnSave" title="Save (Ctrl+S)" disabled>Save</button>
+    <button id="btnSaveAs" title="Save a copy" disabled>Save as</button>
+  </div>
+  <div class="group">
+    <button id="btnUndo" title="Undo (Ctrl+Z)" disabled>↶</button>
+    <button id="btnRedo" title="Redo (Ctrl+Y)" disabled>↷</button>
+  </div>
+  <div class="group tools pdf-only" role="radiogroup" aria-label="Tool">
+    <button data-tool="select" class="active" title="Select / move (V)">Select</button>
+    <button data-tool="text" title="Add text (T)">Text</button>
+    <button data-tool="ink" title="Freehand draw (D)">Draw</button>
+    <button data-tool="highlight" title="Highlight area (H)">Highlight</button>
+    <button data-tool="whiteout" title="White-out: cover existing content (W)">White-out</button>
+    <button data-tool="sign" title="Signature (S)">Sign</button>
+  </div>
+  <div class="group pdf-only">
+    <input type="color" id="color" value="#d32f2f" title="Color">
+    <select id="size" title="Text size / stroke width"></select>
+    <button id="btnDelete" title="Delete selected (Del)" disabled>Delete</button>
+  </div>
+</header>
+
+<div id="main">
+  <aside id="sidebar">
+    <div class="tabs" role="tablist">
+      <button id="tabPages" class="active" role="tab">Pages</button>
+      <button id="tabContents" role="tab">Contents</button>
+    </div>
+    <div id="pagesPane" class="pane">
+      <div class="sidebar-actions">
+        <button id="btnMerge" title="Append pages from another PDF" disabled>+ Add PDF</button>
+        <button id="btnBlank" title="Insert blank page after current" disabled>+ Blank</button>
+      </div>
+      <ol id="thumbs"></ol>
+    </div>
+    <nav id="tocPane" class="pane" hidden aria-label="Table of contents"><div id="toc"></div></nav>
+  </aside>
+  <section id="viewer" tabindex="0">
+    <div id="empty">
+      <h1>PDF Studio</h1>
+      <p>Open a PDF to read, annotate, sign, or reorganize it, read e-books (EPUB, FB2, Kindle, comics), or open a Word, Excel, PowerPoint, CSV, JSON, HTML, Markdown, code or text file. It works offline and your files never leave this device.</p>
+      <button id="btnOpen2" class="primary">Open a file</button>
+      <p class="hint">You can also drag and drop a file here.</p>
+    </div>
+    <div id="pages"></div>
+  </section>
+  <section id="docView">
+    <div id="docBar"></div>
+    <div id="docBody" class="doc-body"></div>
+  </section>
+</div>
+
+<button id="backChip" hidden title="Back to where you were (Alt+←)">↩ Back</button>
+<div id="status" role="status" aria-live="polite"></div>
+
+<dialog id="sigDialog">
+  <form method="dialog">
+    <h2>Draw your signature</h2>
+    <canvas id="sigPad" width="600" height="220"></canvas>
+    <div class="row">
+      <button type="button" id="sigClear">Clear</button>
+      <span class="spacer"></span>
+      <button value="cancel">Cancel</button>
+      <button value="ok" class="primary" id="sigOk">Use signature</button>
+    </div>
+    <p class="hint">After that, tap the page where the signature should go.</p>
+  </form>
+</dialog>
+
+<input type="file" id="fileInput" hidden>
+<input type="file" id="mergeInput" accept="application/pdf,.pdf" multiple hidden>
+
+<script src="vendor/pdf-lib.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

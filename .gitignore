@@ -1,0 +1,27 @@
+# Android build output
+android/build/
+# *.apk
+*.aab
+*.dex
+*.idsig
+
+# Signing key: never commit (keep your own backup elsewhere)
+*.keystore
+*.jks
+
+# Android platform jar (downloaded separately, see README)
+android-*.jar
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*~
+
+# Logs and temp files
+*.log
+*.tmp
+node_modules/
