@@ -1269,13 +1269,20 @@ function sendToNative(bytes, name = S.fileName, mime = 'application/pdf') {
     Native.saveChunk(btoa(bin));
   }
 }
+const SHARE_BLOCKED = "Your browser doesn't allow sharing this file type (it only shares PDFs, pictures and text). Tap Convert to PDF and share the PDF, or use Save as and send the file yourself.";
 async function share() {
   if (mode === 'doc') {
     try {
       const d = docs.getSaveData();
       if (Native) { sendToNative(d.bytes, d.name, d.mime); Native.shareCommit(); return; }
-      await navigator.share({ files: [new File([d.bytes], d.name, { type: d.mime })], title: d.name });
-    } catch (e) { if (e.name !== 'AbortError') toast('Share failed: ' + e.message, 5000); }
+      const file = new File([d.bytes], d.name, { type: d.mime });
+      // browsers only share some file types (PDF, pictures, text, CSV…), not Office files or e-books
+      if (!navigator.canShare?.({ files: [file] })) { toast(SHARE_BLOCKED, 8000); return; }
+      await navigator.share({ files: [file], title: d.name });
+    } catch (e) {
+      if (e.name === 'NotAllowedError') toast(SHARE_BLOCKED, 8000);
+      else if (e.name !== 'AbortError') toast('Share failed: ' + e.message, 5000);
+    }
     return;
   }
   try {
