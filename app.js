@@ -118,6 +118,7 @@ async function openAny(file, handle = null) {
     setMode('doc');
     await docs.open(file, bytes, kind);
     docHandle = handle;
+    showChrome(); // a newly opened file starts with the toolbar showing
     document.title = docs.name + ' – PDF Studio';
     toast(docs.resumed ? 'Continuing where you left off' : file.name);
     updateButtons();
@@ -197,6 +198,7 @@ async function openFile(file, handle = null, confirmed = false) {
     S.fileHandle = handle;
     docs.close();
     setMode('pdf');
+    showChrome(); // a newly opened file starts with the toolbar showing
     S.current = 0;
     $('empty').hidden = true;
     fitWidth(false);
@@ -1478,20 +1480,27 @@ function updateButtons() {
 
 // Reading on a touch screen: the toolbar slides away while you scroll down; tap the top edge to bring it back.
 let chromeHidden = false;
+let chromeQuietUntil = 0; // scroll jumps caused by hiding/showing the toolbar itself are ignored until then
+const chromeHeight = () => $('toolbar').offsetHeight + (mode === 'doc' ? $('docBar').offsetHeight : 0);
 function showChrome() {
   if (!chromeHidden) return false;
   chromeHidden = false;
+  chromeQuietUntil = performance.now() + 250;
   document.body.classList.remove('chrome-hidden');
   return true;
 }
-function hideChrome() {
+function hideChrome(scroller) {
   if (chromeHidden) return;
   const mobileSidebar = matchMedia('(max-width: 700px)').matches && !$('sidebar').classList.contains('hidden');
   // not while editing: a tool is active, or the cursor is in a text field / the code editor / a table cell
   const typing = document.activeElement?.closest?.('input, textarea, select, [contenteditable], .cm-editor');
   if (S.tool !== 'select' || activeEditor || $('sigDialog').open || typing || mobileSidebar) return;
+  // only worth it when there's plenty to scroll: hiding makes the view taller, and with a document that is
+  // barely taller than the screen the browser would scroll it back up, toggling the toolbar again and again
+  if (scroller && scroller.scrollHeight - scroller.clientHeight < chromeHeight() + 200) return;
   document.body.style.setProperty('--tb-h', $('toolbar').offsetHeight + 'px');
   chromeHidden = true;
+  chromeQuietUntil = performance.now() + 250;
   document.body.classList.add('chrome-hidden');
 }
 function setupAutoHide() {
@@ -1509,11 +1518,48 @@ function setupAutoHide() {
     if (!(el instanceof Element) || !el.matches('#viewer, #docBody, .cm-scroller')) return;
     const top = el.scrollTop, prev = last.has(el) ? last.get(el) : top;
     last.set(el, top);
-    if (top < 8) { down = 0; showChrome(); return; }
+    if (performance.now() < chromeQuietUntil) { down = 0; return; } // the layout just changed: not the user scrolling
+    if (top < 8 && top < prev) { down = 0; showChrome(); return; } // scrolled back up to the very top
     down = top > prev ? down + (top - prev) : 0;
-    if (down > 60) hideChrome();
+    if (down > 60) hideChrome(el);
   }, true);
   $('search').addEventListener('focus', showChrome);
+}
+
+// Pages panel on touch screens: swipe right (from the left part of the screen) to open it;
+// tap outside it, swipe sideways outside it (either way), or swipe left on it to close it.
+function setupDrawerGestures() {
+  const sidebar = $('sidebar');
+  const isOpen = () => !sidebar.classList.contains('hidden');
+  // keep the dimmed backdrop in step with the panel, however it was opened or closed
+  new MutationObserver(() => document.body.classList.toggle('sidebar-open', isOpen())).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
+  document.body.classList.toggle('sidebar-open', isOpen());
+  $('sidebarBackdrop').addEventListener('click', () => sidebar.classList.add('hidden'));
+  let start = null;
+  const main = $('main');
+  main.addEventListener('touchstart', (e) => {
+    start = e.touches.length === 1
+      ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: performance.now(), scrollLeft: $('viewer').scrollLeft, inPanel: sidebar.contains(e.target) }
+      : null; // two fingers: pinch-zoom, not a swipe
+  }, { passive: true });
+  main.addEventListener('touchmove', (e) => { if (e.touches.length > 1) start = null; }, { passive: true });
+  main.addEventListener('touchend', (e) => {
+    const s = start;
+    start = null;
+    if (!s || mode !== 'pdf' || $('sigDialog').open || activeEditor) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - s.x, dy = t.clientY - s.y;
+    // a quick, mostly sideways swipe (slow drags select text instead)
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.5 || performance.now() - s.t > 700) return;
+    if (dx > 0 && !isOpen()) {
+      if (S.tool !== 'select') return; // drawing or writing on the page
+      if (s.x > innerWidth * 0.4) return; // starts in the left part of the screen
+      if (s.scrollLeft > 2 || $('viewer').scrollLeft > 2) return; // was panning a zoomed-in page sideways
+      sidebar.classList.remove('hidden');
+    } else if (isOpen() && matchMedia('(max-width: 700px)').matches && (dx < 0 || !s.inPanel)) {
+      sidebar.classList.add('hidden'); // a swipe outside the panel (either way), or a left swipe on it
+    }
+  }, { passive: true });
 }
 
 function setup() {
@@ -1526,6 +1572,7 @@ function setup() {
   setupThumbEvents();
   setupPinch();
   setupAutoHide();
+  setupDrawerGestures();
   if (Native || navigator.canShare?.({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] })) $('btnShare').hidden = false;
   if (matchMedia('(max-width: 700px)').matches) $('sidebar').classList.add('hidden');
 
