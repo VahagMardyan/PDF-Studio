@@ -285,3 +285,15 @@ body.chrome-hidden #revealZone { display: block; }
 .toc-note { color: #666; font-size: 12px; padding: 6px 8px 4px; margin: 0; }
 .toc-item.lvl2 { padding-left: 18px; font-size: 12.5px; }
 .toc-item.lvl3 { padding-left: 30px; font-size: 12px; color: #444; }
+
+/* pages panel as a slide-in drawer on phones: swipe right to open, tap outside or swipe left to close */
+#sidebarBackdrop { position: absolute; inset: 0; z-index: 9; background: rgba(0,0,0,.28); opacity: 0; pointer-events: none; transition: opacity .2s; }
+@media (max-width: 700px) {
+  #sidebar { transition: transform .22s ease, visibility 0s; }
+  #sidebar.hidden { display: flex; transform: translateX(-105%); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; }
+  body.sidebar-open #sidebarBackdrop { opacity: 1; pointer-events: auto; }
+}
+@media (min-width: 701px) { #sidebarBackdrop { display: none; } }
+body[data-mode=doc] #sidebarBackdrop { display: none; }
+@media (prefers-reduced-motion: reduce) { #sidebar, #sidebar.hidden, #sidebarBackdrop { transition: none; } }
+
