@@ -4,7 +4,7 @@ An offline viewer and editor for **PDFs, e-books, Office documents, data files a
 
 Everything happens on your device: files are never uploaded, and no internet connection is needed.
 
-Current version: **1.7**
+Current version: **1.8**
 
 ## Features
 
@@ -13,6 +13,7 @@ Current version: **1.7**
 - **Annotate:** add text, freehand drawing, highlights, white-out (cover printed text, then type over it), drawn signatures. Move, recolor and delete them, with full undo/redo.
 - **Pages:** reorder (drag or ▲▼), rotate, delete, insert blank pages, merge other PDFs
 - **Contents & links:** the *Contents* tab lists the PDF's table of contents, links on pages are clickable, and **↩ Back** returns to where you were. For PDFs without bookmarks (common from Word/LibreOffice), the list is built from the printed contents page's links, or else detected from headings by text size.
+- **Pages panel as a side menu** on phones: swipe right from the left part of the screen to open it; tap outside it or swipe sideways to close it
 - **Distraction-free reading** on phones and tablets: the toolbar slides away while you scroll down; tap the top edge (or press Back) to bring it back
 - **Saving** writes real text and vector drawings into the PDF, so edits show in any PDF reader. The table of contents and internal links are kept, even after pages are reordered or deleted.
 
@@ -137,6 +138,8 @@ All bundled in `vendor/`, so no network is needed:
 
 ## Version history
 
+- **1.8:** swipe to open and close the pages panel on phones, with a dimmed background you can tap to close it; a newly opened file always starts with the toolbar showing
+- **1.7.1:** fixed the toolbar flickering on documents only slightly taller than the screen
 - **1.7:** Markdown contents (headings list) and working `#heading` links; toolbar stays visible while you edit
 - **1.6:** auto-hiding toolbar while reading; contents for PDFs without bookmarks
 - **1.5:** e-books (EPUB, FB2, Kindle, CBZ) with contents and remembered position
